@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMS Ultimate Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f4f6f9; padding: 20px; }
+        .header { text-align: center; color: #333; margin-bottom: 30px; }
+        
+        /* Stats Cards */
+        .cards { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 30px; }
+        .card { background: white; padding: 20px; border-radius: 12px; width: 220px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .card h3 { color: #007bff; font-size: 32px; margin: 0; }
+        
+        /* Charts */
+        .charts { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 30px; }
+        .chart-box { background: white; padding: 20px; border-radius: 12px; width: 45%; min-width: 300px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+
+        /* Form & Table */
+        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .inputs { display: flex; gap: 10px; margin-bottom: 15px; }
+        input, select { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 6px; }
+        
+        /* Buttons */
+        .btn { padding: 12px 20px; border: none; border-radius: 6px; cursor: pointer; color: white; font-weight: bold; }
+        .btn-green { background: #28a745; width: 100%; }
+        .btn-yellow { background: #ffc107; color: black; padding: 6px 12px; }
+        .btn-red { background: #dc3545; padding: 6px 12px; margin-left: 5px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; }
+    </style>
+</head>
+<body>
+
+    <h1 class="header">🚀 Employee Management System</h1>
+
+    <div class="cards">
+        <div class="card"><h3 id="count">0</h3><p>Total Staff</p></div>
+        <div class="card"><h3 id="avg">0</h3><p>Avg Age</p></div>
+        <div class="card"><h3 id="depts">0</h3><p>Departments</p></div>
+    </div>
+
+    <div class="charts">
+        <div class="chart-box"><canvas id="c1"></canvas></div>
+        <div class="chart-box"><canvas id="c2"></canvas></div>
+    </div>
+
+    <div class="container">
+        <h3>Manage Employees</h3>
+        <div class="inputs">
+            <input type="text" id="name" placeholder="Name">
+            <input type="email" id="email" placeholder="Email">
+        </div>
+        <div class="inputs">
+            <input type="number" id="age" placeholder="Age">
+            <select id="dept">
+                <option value="">Select Dept</option>
+                <option value="IT">IT</option>
+                <option value="HR">HR</option>
+                <option value="Sales">Sales</option>
+            </select>
+        </div>
+        <button class="btn btn-green" id="saveBtn" onclick="saveEmployee()">+ Add Employee</button>
+
+        <hr>
+        
+        <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Dept</th><th>Age</th><th>Action</th></tr></thead>
+            <tbody id="list"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const api = 'http://localhost:8080/employee';
+        let editId = null;
+
+        async function load() {
+            const res = await fetch(api + '/all');
+            const data = await res.json();
+            renderTable(data);
+            renderStats(data);
+            renderCharts(data);
+        }
+
+        function renderTable(data) {
+            const list = document.getElementById('list');
+            list.innerHTML = '';
+            data.forEach(e => {
+                list.innerHTML += `<tr>
+                    <td><b>${e.name}</b></td>
+                    <td>${e.email}</td>
+                    <td>${e.department}</td>
+                    <td>${e.age}</td>
+                    <td>
+                        <button class="btn btn-yellow" onclick="editMode(${e.id})">Edit ✏️</button>
+                        <button class="btn btn-red" onclick="del(${e.id})">Delete 🗑️</button>
+                    </td>
+                </tr>`;
+            });
+        }
+
+        async function saveEmployee() {
+            const emp = {
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                age: document.getElementById('age').value,
+                department: document.getElementById('dept').value
+            };
+
+            if(!emp.name || !emp.email || !emp.age || !emp.department) return alert("Fill all fields!");
+
+            if(editId) {
+                // UPDATE
+                emp.id = editId;
+                await fetch(api + '/update', { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(emp) });
+                alert("Updated!");
+                resetForm();
+            } else {
+                // ADD
+                await fetch(api + '/add', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(emp) });
+            }
+            load();
+            resetForm(); // Form saaf karo
+        }
+
+        async function editMode(id) {
+            const res = await fetch(api + '/' + id);
+            const e = await res.json();
+            
+            document.getElementById('name').value = e.name;
+            document.getElementById('email').value = e.email;
+            document.getElementById('age').value = e.age;
+            document.getElementById('dept').value = e.department;
+            
+            editId = e.id;
+            const btn = document.getElementById('saveBtn');
+            btn.textContent = "Update Employee 🔄";
+            btn.style.background = "#ffc107";
+            btn.style.color = "black";
+        }
+
+        async function del(id) {
+            if(confirm("Delete?")) {
+                await fetch(api + '/delete/' + id, { method: 'DELETE' });
+                load();
+            }
+        }
+
+        function resetForm() {
+            document.querySelectorAll('input, select').forEach(i => i.value = '');
+            editId = null;
+            const btn = document.getElementById('saveBtn');
+            btn.textContent = "+ Add Employee";
+            btn.style.background = "#28a745";
+            btn.style.color = "white";
+        }
+
+        // Stats & Charts Logic
+        let chart1 = null, chart2 = null;
+        function renderStats(data) {
+            document.getElementById('count').innerText = data.length;
+            const sum = data.reduce((a, b) => a + (b.age||0), 0);
+            document.getElementById('avg').innerText = data.length ? (sum/data.length).toFixed(1) : 0;
+            document.getElementById('depts').innerText = new Set(data.map(e => e.department)).size;
+        }
+
+        function renderCharts(data) {
+            const depts = {};
+            data.forEach(e => { if(e.department) depts[e.department] = (depts[e.department]||0) + 1 });
+            
+            if(chart1) chart1.destroy();
+            if(chart2) chart2.destroy();
+
+            chart1 = new Chart(document.getElementById('c1'), {
+                type: 'doughnut',
+                data: { labels: Object.keys(depts), datasets: [{ data: Object.values(depts), backgroundColor: ['#36A2EB','#FF6384','#FFCE56'] }] }
+            });
+
+            const ages = [data.filter(e=>e.age<25).length, data.filter(e=>e.age>=25).length];
+            chart2 = new Chart(document.getElementById('c2'), {
+                type: 'bar',
+                data: { labels: ['< 25', '25+'], datasets: [{ label:'Age', data: ages, backgroundColor: '#007bff' }] }
+            });
+        }
+
+        load();
+    </script>
+</body>
+</html>
+
+<!--http://localhost:8080/--!
